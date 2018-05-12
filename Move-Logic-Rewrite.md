@@ -109,7 +109,9 @@ The number of move packets since the last tick is calculated, for use by movemen
 
 The packet is ignored and the client is resynced if the movement speed is too big. However, this logic is completely broken.
 
-Firstly, with 5 move packets per tick (maximum accepted by Minecraft), the player can move at most 500 blocks per second, or 1500 blocks per second with an elytra. The player's maximum difference *from the last packet* should instead depend on the time (not tick count, the server may be lagging!) *since the last packet*, with a hardcoded maximum difference (such that the player doesn't seem to be jumping around though having a correct average move speed). The maximum speed per second should depend on the player's walking speed to not trigger this check when it is increased by a command or potion.
+Firstly, with 5 move packets per tick (maximum accepted by Minecraft), the player can move at most 22.36 blocks per second, or 38 blocks per second with an elytra. The maximum distance should increase linearly with packet count, but it rather increases proportionally to the square root of the packet count (since the square of the distance increases linearly).
+
+The player's maximum difference *from the last packet* should instead depend on the time (not tick count, the server may be lagging!) *since the last packet*, with a hardcoded maximum difference (such that the player doesn't seem to be jumping around though having a correct average move speed). The maximum speed per second should depend on the player's walking speed to not trigger this check when it is increased by a command or potion.
 
 Secondly, the velocity squared of the player should not simply be added to the maximum speed, the direction of the velocity should also be considered (if the player is moving quickly backwards, a large move packet forwards is invalid!).
 
