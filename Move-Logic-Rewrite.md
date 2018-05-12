@@ -209,4 +209,4 @@ The new player's position is saved in lastGoodX/Y/Z.
 
 # The rewritten method
 
-A rewritten processPlayer method can be found here. It fixes all the vanilla bugs described in the previous section and implements a better anti-cheat system for servers.
+A rewritten processPlayer method can be found [here](https://github.com/DimensionalDevelopment/VanillaFix/blob/master/src/main/java/org/dimdev/vanillafix/mixins/MixinNetHandlerPlayServer.java). It fixes all the vanilla bugs described in the previous section and implements a better anti-cheat system for servers.
