@@ -14,14 +14,14 @@ First, the server checks that the move packet is valid (the doubles are finite a
     }
 ```
 
-Next, the server gets the world from `player.dimension`. Firstly, this can be done much later, since it is not necessary right now, and might not be necessary if some checks fail (queuedEndExit, sleeping, riding, moved wrongly).
+Next, the server gets the world from `player.dimension`. Firstly, this can be done much later, since it is not necessary right now, and isn't necessary if some checks fail (queuedEndExit, sleeping, riding, moved wrongly).
 
 But the only time when `server.getWorld(player.dimension)` is not equal to `player.getServerWorld()` is when `player.world` is null. However, if `player.world` *is* null, then a null pointer exception would occur before `world` is even used. Therefore, we can set `world` to `player.getServerWorld()`, at the start of the method, and use that every time the world is needed.
 ```java
     WorldServer world = server.getWorld(player.dimension);
 ```
 
-Now we check if the player has an end exit queued. This field is set to true by `EntityPlayerMP.changeDimension` when both the current and target dimension are 1, meaning that the player entered an end portal in the end. That causes the player to be removed from the world, but still not be transferred to the new world until the client sends a CPacketClientStatus PERFORM_RESPAWN packet (after the player has seen the credits).
+Now we check if the player has an end exit queued. The `player.queuedEndExit` field is set to true by `EntityPlayerMP.changeDimension` when both the current and target dimension are 1, meaning that the player entered an end portal in the end. That causes the player to be removed from the world, but still not be transferred to the new world until the client sends a CPacketClientStatus PERFORM_RESPAWN packet (after the player has seen the credits).
 
 ```java
     if (player.queuedEndExit) return;
@@ -36,7 +36,7 @@ Normally, NetHandlerPlayServer.update calls captureCurrentPosition every network
 
 After a client position sync (such as after a teleportation), `targetPos` is set to the player's new position. Until the player sends a CPacketConfirmTeleport packet, the server will ignore move packets received. If the player is still sending move packets after one 20 ticks (1 second), the server sets the position back to targetPos (discarding any moves caused by the server, such as falling, water, or explosions).
 
-This is a problem for two reasons. Firstly, the valid moves caused by the server are being reverted, so the player will appear to jump back into the position every second, which looks weird and hacky to other players. In fact, a player may intentionally abuse this to stay immune to falling after a teleport. Secondly, if the ping is higher than 1 second, a player will never catch up with the server. By the time they have confirmed one teleport, that one will have become invalid because the player sent another one, causing jump-backs until the player stops moving for whatever their ping is.
+This is a problem for two reasons. Firstly, the valid moves caused by the server are being reverted, so the player will appear to jump back into the position every second, which looks weird and hacky to other players. In fact, a player may intentionally abuse this to stay immune to falling after a teleport. Secondly, if the ping is higher than 1 second, a the client will never catch up with the server. By the time they have confirmed one teleport, that one will have become invalid because the player sent another one, causing jump-backs until the player stops moving for whatever their ping is.
 
 The best solution for this would be to simply ignore move packets until the player confirms the teleport, without changing the player's position or resending any packets. The logic behind resending the teleport packet might have been that the client may have "missed" the first packet. But this is impossible with TCP, and is never done for any other kind of packets such as respawn packets. Processing the packet and letting the "moved too quickly" check resync the player would not be an option, as those get sent even more frequently than 1 second.
 
@@ -74,7 +74,7 @@ Next, we store the x, y, and z coordinates before the player has been moved, and
     float packetPitch = packet.getPitch(player.rotationPitch);
 ```
 
-The difference between the packet's position and the last tick (firstGood_ is set by calling captureCurrentPosition , which is done every tick by NetHandlerPlayServer.update, or after a block collision causes a player teleport) is calculated. The move speed of the player is also calculated.
+The difference between the packet's position and the last tick is calculated (firstGood_ is set by calling captureCurrentPosition , which is done every tick by NetHandlerPlayServer.update, or after a block collision causes a player teleport). The move speed of the player is also calculated.
 ```java
     double xDiff = packetX - firstGoodX;
     double yDiff = packetY - firstGoodY;
@@ -83,7 +83,7 @@ The difference between the packet's position and the last tick (firstGood_ is se
     double diffSq = xDiff * xDiff + yDiff * yDiff + zDiff * zDiff;
 ```
 
-If the player is sleeping, move packets are ignored. If the packet has a distance of more than 1 since the last accepted position, the server resyncs the client. Note that this check is correctly done after the riding check, allowing things such as "bed minecarts" to be implemented.
+If the player is sleeping, move packets are ignored, and if the packet has a distance of more than 1 since the last accepted position, the server resyncs the client. Note that this check is correctly done after the riding check, allowing things such as "bed minecarts" to be implemented.
 ```java
     if (player.isPlayerSleeping()) {
         if (diffSq > 1.0D) {
@@ -107,7 +107,7 @@ The number of move packets since the last tick is calculated, for use by movemen
 
 The packet is ignored and the client is resynced if the movement speed is too big. However, this logic is completely broken.
 
-Firstly, with 5 move packets per tick (maximum accepted by Minecraft), the player can move at most 500 blocks per second, or 1500 blocks per second with an elytra. The player's maximum difference *from the last packet* should instead depend on the time (not tick count, the server may be lagging!) *since the last packet*, with a hardcoded maximum difference (such that the player doesn't seem to be teleporting away). The maximum speed per second should depend on the player's walking speed to not trigger this check when it is increased by a command or potion.
+Firstly, with 5 move packets per tick (maximum accepted by Minecraft), the player can move at most 500 blocks per second, or 1500 blocks per second with an elytra. The player's maximum difference *from the last packet* should instead depend on the time (not tick count, the server may be lagging!) *since the last packet*, with a hardcoded maximum difference (such that the player doesn't seem to be jumping around though having a correct average move speed). The maximum speed per second should depend on the player's walking speed to not trigger this check when it is increased by a command or potion.
 
 Secondly, the velocity squared of the player should not simply be added to the maximum speed, the direction of the velocity should also be considered (if the player is moving quickly backwards, a large move packet forwards is invalid!).
 
@@ -124,11 +124,11 @@ Note that the `!player.isInvulnerableDimensionChange()` check is unnecessary her
     }
 ```
 
-Now, the server handles the actual movement. The difference since the last packet is calculated, the player jumps if the packet.isOnGround is false and the packet's move is upwards, and the player is moved in that direction. The move method makes sure that the move prevents the player from passing through blocks, climbing up stairs which are too high, or sneaking off edges of blocks.
+Now, the server handles the actual movement. The difference since the last packet is calculated, the player jumps if the packet.isOnGround is false and the packet's move is upwards, and the player is moved in that direction. The move method makes sure that the player doesn't pass through blocks, climb up stairs which are too high, or sneak off edges of blocks.
 
 The EntityPlayerMP.invulnerableDimensionChange field is set to true by blocks which cause a teleportation on collision, for which a better name being blockCollisionMovedPlayer). It would probably be better to use `targetPos != null` to check if the block caused a teleportation instead, to reduce redundancy and have one less thing that blocks doing teleportation have to worry about. If that field is true (or better, if targetPos is not null), the method should capture the new position and stop right after the move instead of checking if the packet is valid.
 
-Although Entity.move checks that the entity did not pass through any blocks, it triggers block collision events only for the final position after the move, meaning that a player could cheat by passing through an end portal without being teleported. Instead, the move method should trigger the collision method of for every block in the path, and stop once a block collision causes a teleport. This will be fixed later.
+Although Entity.move checks that the entity did not pass through any blocks, it triggers block collision events only for the final position after the move, meaning that a player could cheat by passing through an end portal without being teleported. Instead, the move method should trigger the collision method of for every block in the path, and stop once a block collision causes a teleport.
 
 ```java
     boolean wasNotInBlock = world.getCollisionBoxes(player, player.getEntityBoundingBox().shrink(0.0625D)).isEmpty();
@@ -189,7 +189,7 @@ Furthermore, the `!player.isPlayerSleeping()` is useless as this was already che
     }
 ```
 
-The server updates the `floating` field and sets `player.onGround` to `packet.isOnGround()` (again trusting the packet!), and handles fall logic.
+The server updates the `floating` field (to check that the player isn't "floating too long"), sets `player.onGround` to `packet.isOnGround()` (again trusting the packet!), and handles fall logic. A better way of doing this would be to simply not allow floating for any time, and correct the position if the packet is in the air but the player isn't jumping.
 ```java
     floating = yDiff >= -0.03125D;
     floating &= !server.isFlightAllowed() && !player.capabilities.allowFlying;
