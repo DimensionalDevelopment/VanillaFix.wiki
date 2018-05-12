@@ -83,7 +83,9 @@ The difference between the packet's position and the last tick is calculated (fi
     double diffSq = xDiff * xDiff + yDiff * yDiff + zDiff * zDiff;
 ```
 
-If the player is sleeping, move packets are ignored, and if the packet has a distance of more than 1 since the last accepted position, the server resyncs the client. Note that this check is correctly done after the riding check, allowing things such as "bed minecarts" to be implemented.
+If the player is sleeping, move packets are ignored, and if the packet has a distance of more than 1 since the last accepted position, the server resyncs the client. This check is correctly done after the riding check, allowing things such as "bed minecarts" to be implemented.
+
+But if the client sent a move packet while sleeping, it's probably because it somehow forgot it was sleeping, so it would be better to make the server wake the player up, and process the packet as normal.
 ```java
     if (player.isPlayerSleeping()) {
         if (diffSq > 1.0D) {
